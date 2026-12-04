@@ -60,10 +60,32 @@ Các tham số: `--week`, `--days`, `--since`, `--until`, `--exclude <pattern>`,
 File `~/.config/weekly-notes.json` (tôn trọng `XDG_CONFIG_HOME`) chứa danh sách project cần loại khỏi báo cáo:
 
 ```json
-{ "exclude": ["my-secret-project", "scratch*"] }
+{ "exclude": ["my-secret-project", "scratch*"], "slack_server": "slack" }
 ```
 
 Pattern so khớp không phân biệt hoa thường với tên thư mục project/git repo, `*` là glob; `~` loại các phiên chạy ngay tại thư mục home.
+
+## Dùng Slack account riêng cho từng máy
+
+Connector Slack của claude.ai gắn với tài khoản Claude, nên 2 máy dùng chung 1 tài khoản Claude sẽ dùng chung 1 Slack account. Để mỗi máy dùng Slack account riêng, hãy thêm Slack MCP server chính thức ở local:
+
+1. Thêm server:
+   ```
+   claude mcp add --transport http --scope user slack https://mcp.slack.com/mcp
+   ```
+   Rồi chạy `/mcp` trong Claude Code, chọn `slack` -> Authenticate và đăng nhập bằng Slack account của máy đó (token chỉ lưu trên máy đó).
+2. Nếu OAuth báo thiếu client ID, thêm server kèm client ID (đây là client ID mà cấu hình plugin Claude Code của chính Slack dùng):
+   ```
+   claude mcp add --transport http --scope user --client-id 1601185624273.8899143856786 --callback-port 3118 slack https://mcp.slack.com/mcp
+   ```
+   Các cờ `--client-id` và `--callback-port` đã được kiểm tra qua `claude mcp add --help`. Tên field tương đương trong `~/.claude.json` (`oauth.clientId`, `oauth.callbackPort`) CHƯA được kiểm tra, hãy đối chiếu với tài liệu MCP hiện tại của Claude Code nếu muốn sửa tay file này.
+3. Ẩn connector claude.ai trên máy đó để không bị lẫn (các connector khác vẫn dùng bình thường), chọn một trong hai:
+   - Thêm vào `~/.claude/settings.json`: `"deniedMcpServers": [{"serverName": "claude.ai Slack"}]` (tên field chưa được kiểm tra, hãy đối chiếu tài liệu settings).
+   - Hoặc đặt `"slack_server": "slack"` trong `~/.config/weekly-notes.json`. Giá trị khác: `"claude_ai"` (dùng connector), `"off"` (bỏ qua Slack).
+4. Lưu ý: workspace phải cho phép tích hợp Slack MCP (admin duyệt). Nếu connector claude.ai đã dùng được trong workspace đó thì nhiều khả năng đã được cho phép.
+5. Kiểm tra: `claude mcp list`.
+
+Thứ tự chọn nguồn Slack của skill: `slack_server` trong config; nếu không có thì ưu tiên tool `mcp__slack__*` (local) khi có; cuối cùng mới dùng connector claude.ai.
 
 ## English
 

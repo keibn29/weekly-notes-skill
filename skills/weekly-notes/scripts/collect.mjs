@@ -241,18 +241,22 @@ function renderSessions(list, userMax, assistantMax) {
 }
 
 // ---------- exclusion ----------
-function loadConfigExcludes() {
+function loadConfig() {
   const base = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config');
   const file = path.join(base, 'weekly-notes.json');
   let raw;
-  try { raw = fs.readFileSync(file, 'utf8'); } catch { return []; }
+  try { raw = fs.readFileSync(file, 'utf8'); } catch { return {}; }
   try {
-    const list = JSON.parse(raw)?.exclude;
-    return Array.isArray(list) ? list.filter((x) => typeof x === 'string') : [];
+    return JSON.parse(raw) ?? {};
   } catch (err) {
-    process.stderr.write(`warn: invalid JSON in ${file} (${err.message}); ignoring config excludes\n`);
-    return [];
+    process.stderr.write(`warn: invalid JSON in ${file} (${err.message}); ignoring config\n`);
+    return {};
   }
+}
+
+function loadConfigExcludes(cfg) {
+  const list = cfg?.exclude;
+  return Array.isArray(list) ? list.filter((x) => typeof x === 'string') : [];
 }
 
 function buildExcluder(patterns) {
@@ -408,8 +412,9 @@ async function main() {
   const projectsRoot = expandHome(opts['projects-root'] || '~/Projects');
   const outFile = expandHome(opts.out || `/tmp/weekly-notes-raw-${range.label}.md`);
 
+  const config = loadConfig();
   const patterns = [
-    ...(opts['no-config-exclude'] ? [] : loadConfigExcludes()),
+    ...(opts['no-config-exclude'] ? [] : loadConfigExcludes(config)),
     ...(opts.exclude || []).flatMap((v) => v.split(',')),
   ].map((x) => x.trim()).filter(Boolean);
   const isExcluded = buildExcluder(patterns);
@@ -440,6 +445,8 @@ async function main() {
     // Slack is collected by the skill (Slack MCP), not by this script; this line hands it the exact range.
     opts['no-slack']
       ? 'Slack: disabled (--no-slack)'
+      : config.slack_server === 'off'
+      ? 'Slack: disabled (slack_server: off)'
       : `Slack: after=${Math.floor(range.start.getTime() / 1000)} before=${Math.floor(range.end.getTime() / 1000)} (unix seconds) days=${fmtDay(range.start)}..${fmtDay(range.end)}`,
     '',
   ].join('\n');

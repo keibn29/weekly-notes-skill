@@ -2,7 +2,7 @@
 name: weekly-notes
 description: Collect the user's past-week activity (Claude Code sessions, git commits, work-related Slack DMs/threads/mentions, weekly-report context), ask the user the missing questions directly, build the weekly report JSON (same format as the weekly-report CLI) for review, and submit it with `wr submit` right after the user approves. Use when the user says "tổng hợp tuần", "weekly notes", "báo cáo tuần", "viết báo cáo tuần", or "summarize my week".
 argument-hint: "[--week 2026-W47] [--days 7] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--exclude <pattern>] [--no-slack]"
-allowed-tools: Bash(node:*), Bash(node "${CLAUDE_SKILL_DIR}/scripts/collect.mjs" *), Bash(wr context:*), Bash(wr schema:*), Bash(wr guide:*), Bash(wr validate:*), Bash(wr submit:*), Bash(wr show:*), Bash(wr me:*), Bash(wr reply:*), Read, Write(~/weekly-notes/*), Edit(~/weekly-notes/*), Edit(~/.config/weekly-notes.json), Write(~/.config/weekly-notes.json), AskUserQuestion, Agent, mcp__claude_ai_Slack__slack_search_public_and_private, mcp__claude_ai_Slack__slack_read_thread, mcp__claude_ai_Slack__slack_read_user_profile
+allowed-tools: Bash(node:*), Bash(node "${CLAUDE_SKILL_DIR}/scripts/collect.mjs" *), Bash(wr context:*), Bash(wr schema:*), Bash(wr guide:*), Bash(wr validate:*), Bash(wr submit:*), Bash(wr show:*), Bash(wr me:*), Bash(wr reply:*), Read, Write(~/weekly-notes/*), Edit(~/weekly-notes/*), Edit(~/.config/weekly-notes.json), Write(~/.config/weekly-notes.json), AskUserQuestion, Agent, mcp__claude_ai_Slack__slack_search_public_and_private, mcp__claude_ai_Slack__slack_read_thread, mcp__claude_ai_Slack__slack_read_user_profile, mcp__slack__slack_search_public_and_private, mcp__slack__slack_read_thread, mcp__slack__slack_read_user_profile
 ---
 
 # weekly-notes
@@ -28,7 +28,7 @@ All user-facing text is in Vietnamese.
 The collector supports `--exclude <pattern>` (repeatable, comma-separated values allowed, e.g. `--exclude my-secret-project,scratch --exclude "~"`).
 - Patterns match case-insensitively against the project (or git repo) basename; `*` is a glob (`scratch*`). `~` or `home` excludes sessions whose cwd is exactly the home directory.
 - A session in a subdirectory of an excluded repo is excluded too, and excluded repos are omitted from Git activity.
-- Persistent excludes live in `~/.config/weekly-notes.json` (honors `XDG_CONFIG_HOME`): `{ "exclude": ["my-secret-project", "scratch*"] }`. CLI excludes are added to the config; `--no-config-exclude` ignores the config for one run.
+- Persistent excludes live in `~/.config/weekly-notes.json` (honors `XDG_CONFIG_HOME`): `{ "exclude": ["my-secret-project", "scratch*"], "slack_server": "slack" }`. Optional `slack_server`: `"slack"` (local MCP server), `"claude_ai"` (connector) or `"off"` (no Slack); see "Slack" below. CLI excludes are added to the config; `--no-config-exclude` ignores the config for one run.
 - If the user asks in chat to exclude a project permanently, edit `~/.config/weekly-notes.json` (create it if missing, keep existing entries, valid JSON only) and tell them what was added.
 
 ## Steps
@@ -45,14 +45,19 @@ In parallel, run `wr context <ISOweek>`, `wr schema`, and `wr guide` (field mean
 
 #### Slack (in parallel with the `wr` calls)
 
-Unless the digest says `Slack: disabled`, launch ONE `general-purpose` subagent (Agent tool, description "Collect Slack work messages") with the brief below, filling `<AFTER>`/`<BEFORE>`/`<DAYS>` from the digest line `Slack: after=… before=… days=…`. It returns a compact, numbered work-only topic list; the user then picks which topics go into the report (see "Slack topic selection" below). If it answers `SLACK_UNAVAILABLE: …`, tell the user in one line (connector must be connected in claude.ai settings) and continue without Slack. `--no-slack` in `$ARGUMENTS` skips this (the collector accepts the flag).
+Unless the digest says `Slack: disabled`, first choose the Slack source, in this order:
+1. `slack_server` in `~/.config/weekly-notes.json`: `"slack"` → local server, `<PREFIX>` = `mcp__slack__`; `"claude_ai"` → claude.ai connector, `<PREFIX>` = `mcp__claude_ai_Slack__`; `"off"` → skip Slack (the digest already says disabled).
+2. Otherwise, if the local `mcp__slack__*` tools are available in this session, use them (`<PREFIX>` = `mcp__slack__`).
+3. Otherwise fall back to the claude.ai connector (`<PREFIX>` = `mcp__claude_ai_Slack__`).
+
+Then launch ONE `general-purpose` subagent (Agent tool, description "Collect Slack work messages") with the brief below, filling `<PREFIX>` (chosen above) and `<AFTER>`/`<BEFORE>`/`<DAYS>` from the digest line `Slack: after=… before=… days=…`. It returns a compact, numbered work-only topic list; the user then picks which topics go into the report (see "Slack topic selection" below). If it answers `SLACK_UNAVAILABLE: …`, tell the user in one line how to fix it (connect the local Slack MCP server as described in the plugin README, or connect the Slack connector in claude.ai settings) and continue without Slack. `--no-slack` in `$ARGUMENTS` skips this (the collector accepts the flag).
 
 Brief (pass as-is, with the placeholders filled in):
 
 ```
 Collect the user's work-related Slack activity for a weekly report. Read-only: never send, react or edit anything.
 Range: Unix seconds after=<AFTER> before=<BEFORE> (local days <DAYS>). Pass these as the `after`/`before` params of every search, and as `oldest`/`latest` ("<n>.000000") to slack_read_thread.
-Tools: mcp__claude_ai_Slack__slack_read_user_profile, mcp__claude_ai_Slack__slack_search_public_and_private, mcp__claude_ai_Slack__slack_read_thread. If they are missing or fail with an auth/connection error, reply only "SLACK_UNAVAILABLE: <reason>".
+Tools: <PREFIX>slack_read_user_profile, <PREFIX>slack_search_public_and_private, <PREFIX>slack_read_thread. If they are missing or fail with an auth/connection error, reply only "SLACK_UNAVAILABLE: <reason>".
 1. ME = user_id from slack_read_user_profile (no args).
 2. Searches (filters-only queries: natural_language_query "", sort "timestamp", limit 20, include_bots false, include_context false, response_format "detailed"; follow the cursor up to 5 pages each):
    a. DMs + group DMs: channel_types "im,mpim", one search PER DAY of the range with filters "on:YYYY-MM-DD", at most 2 pages per day (a search needs at least one filter; paging the whole range only covers the last day or two when there is a lot of personal chat).
