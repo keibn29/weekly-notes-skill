@@ -1,0 +1,10 @@
+{
+  "name": "weekly-notes",
+  "version": "1.0.0",
+  "description": "Collect your past-week activity (Claude Code sessions, git commits, optional Slack) and draft a weekly report JSON, then submit it with the wr CLI.",
+  "author": { "name": "keibn29" },
+  "homepage": "https://github.com/keibn29/weekly-notes-skill",
+  "repository": "https://github.com/keibn29/weekly-notes-skill",
+  "license": "MIT",
+  "keywords": ["weekly-report", "weekly-notes", "claude-code", "git", "slack", "productivity"]
+}

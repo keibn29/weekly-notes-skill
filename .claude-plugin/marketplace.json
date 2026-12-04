@@ -1,0 +1,12 @@
+{
+  "name": "weekly-notes-marketplace",
+  "description": "Marketplace for the weekly-notes Claude Code plugin.",
+  "owner": { "name": "keibn29" },
+  "plugins": [
+    {
+      "name": "weekly-notes",
+      "source": "./",
+      "description": "Collect Claude Code sessions, git commits and optional Slack activity, draft a weekly report JSON and submit it with the wr CLI."
+    }
+  ]
+}
